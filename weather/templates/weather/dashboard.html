@@ -1,0 +1,316 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pogoda: {{ loc1.name }} vs {{ loc2.name }}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    body { background: #f6f8fb; }
+    .card { background: white; border: 1px solid #e5e7eb; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  </style>
+</head>
+<body class="text-slate-800">
+<div id="app" class="max-w-7xl mx-auto px-4 py-6">
+  <header class="mb-6">
+    <div class="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
+      <div>
+        <p class="text-sm font-medium text-blue-700 mb-1">Porównanie pogody z bazy danych</p>
+        <h1 class="text-3xl font-bold tracking-tight text-slate-900">{{ loc1.name }} vs {{ loc2.name }}</h1>
+        <p class="text-slate-600 mt-1">
+          Dane z Open-Meteo zapisywane lokalnie w SQLite.
+          Inne porównanie: <code class="bg-white border rounded px-1 py-0.5 text-sm">/{{ loc1.key }}/{{ loc2.key }}/</code>
+        </p>
+      </div>
+      <div class="text-sm text-slate-500">
+        <span class="inline-flex items-center gap-2 rounded-full bg-white border px-3 py-1">
+          <span class="w-2 h-2 rounded-full" :class="loading ? 'bg-amber-400' : 'bg-emerald-500'"></span>
+          <span v-text="loading ? 'Ładowanie danych…' : 'Dane załadowane'"></span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Current cards -->
+  <section class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+    <div class="card p-5 border-l-4 border-l-blue-600">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <p class="text-xs uppercase tracking-wide text-slate-500 font-semibold">Lokalizacja 1</p>
+          <h2 class="text-xl font-semibold text-slate-900">{{ loc1.name }}</h2>
+          <p class="text-xs text-slate-500 mt-1">{{ loc1.latitude }}, {{ loc1.longitude }}</p>
+        </div>
+        <div class="text-right">
+          <div class="text-3xl font-bold text-blue-700"><span class="mr-1" :title="latest.first?.temperature_c > 0 ? 'Dodatnia temperatura' : (latest.first?.temperature_c < 0 ? 'Ujemna temperatura' : '')">[[ tempIcon(latest.first?.temperature_c) ]]</span>[[ fmt(latest.first?.temperature_c, '°C') ]]</div>
+          <div class="text-xs text-slate-500">odczuwalna [[ fmt(latest.first?.apparent_temperature_c, '°C') ]]</div>
+        </div>
+      </div>
+      <div class="grid grid-cols-3 gap-3 mt-4 text-sm">
+        <div class="bg-slate-50 rounded-lg p-3"><div class="text-slate-500 text-xs">Opady</div><div class="font-semibold">[[ fmt(latest.first?.precipitation_mm, ' mm') ]]</div></div>
+        <div class="bg-slate-50 rounded-lg p-3"><div class="text-slate-500 text-xs">Wiatr</div><div class="font-semibold">[[ fmt(latest.first?.wind_speed_kmh, ' km/h') ]]</div></div>
+        <div class="bg-slate-50 rounded-lg p-3"><div class="text-slate-500 text-xs">Wilgotność</div><div class="font-semibold">[[ fmt(latest.first?.humidity_pct, '%') ]]</div></div>
+      </div>
+      <p class="text-xs text-slate-500 mt-3">Ostatni pomiar: <span class="font-medium text-slate-700">[[ latest.first?.observed_at || 'brak danych' ]]</span></p>
+    </div>
+
+    <div class="card p-5 border-l-4 border-l-red-600">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <p class="text-xs uppercase tracking-wide text-slate-500 font-semibold">Lokalizacja 2</p>
+          <h2 class="text-xl font-semibold text-slate-900">{{ loc2.name }}</h2>
+          <p class="text-xs text-slate-500 mt-1">{{ loc2.latitude }}, {{ loc2.longitude }}</p>
+        </div>
+        <div class="text-right">
+          <div class="text-3xl font-bold text-red-700"><span class="mr-1" :title="latest.second?.temperature_c > 0 ? 'Dodatnia temperatura' : (latest.second?.temperature_c < 0 ? 'Ujemna temperatura' : '')">[[ tempIcon(latest.second?.temperature_c) ]]</span>[[ fmt(latest.second?.temperature_c, '°C') ]]</div>
+          <div class="text-xs text-slate-500">odczuwalna [[ fmt(latest.second?.apparent_temperature_c, '°C') ]]</div>
+        </div>
+      </div>
+      <div class="grid grid-cols-3 gap-3 mt-4 text-sm">
+        <div class="bg-slate-50 rounded-lg p-3"><div class="text-slate-500 text-xs">Opady</div><div class="font-semibold">[[ fmt(latest.second?.precipitation_mm, ' mm') ]]</div></div>
+        <div class="bg-slate-50 rounded-lg p-3"><div class="text-slate-500 text-xs">Wiatr</div><div class="font-semibold">[[ fmt(latest.second?.wind_speed_kmh, ' km/h') ]]</div></div>
+        <div class="bg-slate-50 rounded-lg p-3"><div class="text-slate-500 text-xs">Wilgotność</div><div class="font-semibold">[[ fmt(latest.second?.humidity_pct, '%') ]]</div></div>
+      </div>
+      <p class="text-xs text-slate-500 mt-3">Ostatni pomiar: <span class="font-medium text-slate-700">[[ latest.second?.observed_at || 'brak danych' ]]</span></p>
+    </div>
+  </section>
+
+  <!-- Controls + chart -->
+  <section class="card p-5 mb-6">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between mb-4">
+      <div>
+        <h3 class="text-lg font-semibold text-slate-900">Porównanie na wykresie</h3>
+        <p class="text-sm text-slate-500">Dwie linie: {{ loc1.name }} i {{ loc2.name }}. Opcjonalnie pokaż różnicę ({{ loc1.key }} − {{ loc2.key }}).</p>
+      </div>
+      <div class="flex flex-col sm:flex-row gap-3">
+        <label class="text-sm">
+          <span class="block text-slate-600 mb-1">Metryka</span>
+          <select v-model="metric" @change="loadData" class="w-full sm:w-52 rounded-lg border-slate-300 border px-3 py-2 bg-white">
+            <option value="temperature_c">Temperatura (°C)</option>
+            <option value="apparent_temperature_c">Odczuwalna (°C)</option>
+            <option value="precipitation_mm">Opady (mm)</option>
+            <option value="wind_speed_kmh">Wiatr (km/h)</option>
+            <option value="humidity_pct">Wilgotność (%)</option>
+            <option value="pressure_hpa">Ciśnienie (hPa)</option>
+          </select>
+        </label>
+        <label class="text-sm">
+          <span class="block text-slate-600 mb-1">Zakres</span>
+          <select v-model="range" @change="loadData" class="w-full sm:w-40 rounded-lg border-slate-300 border px-3 py-2 bg-white">
+            <option value="24h">Ostatnie 24 h</option>
+            <option value="7d">Ostatnie 7 dni</option>
+            <option value="30d">Ostatnie 30 dni</option>
+          </select>
+        </label>
+        <label class="text-sm flex items-center gap-2 sm:pb-2">
+          <input type="checkbox" v-model="showDelta" @change="renderChart" class="rounded border-slate-300">
+          <span class="text-slate-700">Pokaż różnicę</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="relative h-[420px]">
+      <canvas id="weatherChart"></canvas>
+    </div>
+    <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
+      <span><span class="inline-block w-3 h-3 rounded-sm bg-blue-600 align-middle mr-1"></span>{{ loc1.name }}</span>
+      <span><span class="inline-block w-3 h-3 rounded-sm bg-red-600 align-middle mr-1"></span>{{ loc2.name }}</span>
+      <span v-if="showDelta"><span class="inline-block w-3 h-3 rounded-sm bg-emerald-600 align-middle mr-1"></span>Różnica ([[ loc1Key ]] − [[ loc2Key ]])</span>
+      <span class="ml-auto">Ostatnie odświeżenie: [[ generatedAt || '—' ]]</span>
+    </div>
+    <p v-if="error" class="mt-3 text-sm text-red-600">[[ error ]]</p>
+    <p v-if="!loading && labels.length === 0" class="mt-3 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
+      Brak danych w wybranym zakresie. Uruchom na serwerze: <code class="bg-amber-100 px-1 rounded">python manage.py fetch_weather</code>
+    </p>
+  </section>
+
+  <!-- Delta summary -->
+  <section class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+    <div class="card p-4">
+      <p class="text-xs uppercase tracking-wide text-slate-500 font-semibold">Aktualna różnica temperatury</p>
+      <p class="text-2xl font-bold mt-1" :class="tempDeltaClass">[[ tempDeltaText ]]</p>
+      <p class="text-xs text-slate-500 mt-1">{{ loc1.key }} minus {{ loc2.key }} (°C)</p>
+    </div>
+    <div class="card p-4">
+      <p class="text-xs uppercase tracking-wide text-slate-500 font-semibold">Aktualna różnica odczuwalnej</p>
+      <p class="text-2xl font-bold mt-1 text-slate-800">[[ deltaText('apparent_temperature_c', '°C') ]]</p>
+      <p class="text-xs text-slate-500 mt-1">{{ loc1.key }} minus {{ loc2.key }}</p>
+    </div>
+    <div class="card p-4">
+      <p class="text-xs uppercase tracking-wide text-slate-500 font-semibold">Aktualna różnica wiatru</p>
+      <p class="text-2xl font-bold mt-1 text-slate-800">[[ deltaText('wind_speed_kmh', ' km/h') ]]</p>
+      <p class="text-xs text-slate-500 mt-1">{{ loc1.key }} minus {{ loc2.key }}</p>
+    </div>
+  </section>
+
+  <footer class="text-xs text-slate-500 pb-4">
+    <p>Źródło danych: <a class="text-blue-700 hover:underline" href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>. Dane są zapisywane lokalnie w SQLite i odświeżane cyklicznie (systemd timer).</p>
+    <p class="mt-1">Domyślne lokalizacje ustawiasz w panelu admina: <code>Weather → Locations → Domyślna lokalizacja 1 / 2</code>.</p>
+  </footer>
+</div>
+
+<script>
+const { createApp } = Vue;
+createApp({
+  delimiters: ['[[', ']]'],
+  data() {
+    return {
+      loc1Key: '{{ loc1.key|escapejs }}',
+      loc2Key: '{{ loc2.key|escapejs }}',
+      metric: '{{ default_metric }}',
+      range: '{{ default_range }}',
+      showDelta: true,
+      loading: true,
+      error: '',
+      labels: [],
+      series: [],
+      delta: [],
+      latest: { first: null, second: null },
+      generatedAt: '',
+      chart: null,
+    };
+  },
+  computed: {
+    tempDelta() {
+      const a = this.latest.first?.temperature_c;
+      const b = this.latest.second?.temperature_c;
+      if (a == null || b == null) return null;
+      return a - b;
+    },
+    tempDeltaText() {
+      if (this.tempDelta == null) return '—';
+      const v = this.tempDelta;
+      const sign = v > 0 ? '+' : '';
+      return sign + v.toFixed(1) + '°C';
+    },
+    tempDeltaClass() {
+      if (this.tempDelta == null) return 'text-slate-700';
+      if (this.tempDelta > 0.3) return 'text-orange-600';
+      if (this.tempDelta < -0.3) return 'text-sky-700';
+      return 'text-slate-700';
+    }
+  },
+  mounted() {
+    this.loadData();
+  },
+  methods: {
+    fmt(v, suffix) {
+      if (v === null || v === undefined || Number.isNaN(v)) return '—';
+      const n = Number(v);
+      const s = (suffix || '').trim();
+      const decimals = (s === 'mm') ? 2 : (s === '%' || s === 'hPa' ? 0 : 1);
+      const txt = n.toFixed(decimals);
+      if (!suffix) return txt;
+      if (suffix.startsWith(' ')) return txt + suffix;
+      return txt + suffix;
+    },
+    tempIcon(temp) {
+      if (temp === null || temp === undefined || Number.isNaN(Number(temp))) return '';
+      const t = Number(temp);
+      if (t > 0) return '☀️';
+      if (t < 0) return '❄️';
+      return '•';
+    },
+    deltaText(field, unit) {
+      const a = this.latest.first?.[field];
+      const b = this.latest.second?.[field];
+      if (a == null || b == null) return '—';
+      const d = a - b;
+      const sign = d > 0 ? '+' : '';
+      const decimals = unit.includes('mm') ? 2 : (unit.includes('%') || unit.includes('hPa') ? 0 : 1);
+      return sign + d.toFixed(decimals) + unit;
+    },
+    async loadData() {
+      this.loading = true;
+      this.error = '';
+      try {
+        const params = new URLSearchParams({
+          loc1: this.loc1Key,
+          loc2: this.loc2Key,
+          metric: this.metric,
+          range: this.range,
+        });
+        const res = await fetch('/api/weather/?' + params.toString(), { headers: { 'Accept': 'application/json' }});
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        this.labels = data.labels || [];
+        this.series = data.series || [];
+        this.delta = data.delta || [];
+        this.latest = data.latest || { first: null, second: null };
+        this.generatedAt = data.generated_at || '';
+        this.renderChart(data.metric_meta || {});
+      } catch (e) {
+        console.error(e);
+        this.error = 'Nie udało się pobrać danych: ' + (e.message || e);
+      } finally {
+        this.loading = false;
+      }
+    },
+    renderChart(meta) {
+      const ctx = document.getElementById('weatherChart');
+      if (!ctx) return;
+      const datasets = (this.series || []).map(s => ({
+        label: s.name,
+        data: s.data,
+        borderColor: s.color,
+        backgroundColor: s.bg,
+        tension: 0.25,
+        spanGaps: true,
+        pointRadius: 0,
+        borderWidth: 2,
+      }));
+      if (this.showDelta && this.delta && this.delta.length) {
+        datasets.push({
+          label: 'Różnica (' + this.loc1Key + ' − ' + this.loc2Key + ')',
+          data: this.delta,
+          borderColor: '#059669',
+          backgroundColor: 'rgba(5,150,105,0.08)',
+          tension: 0.25,
+          spanGaps: true,
+          pointRadius: 0,
+          borderWidth: 2,
+          borderDash: [6, 4],
+        });
+      }
+      const config = {
+        type: 'line',
+        data: { labels: this.labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const v = ctx.parsed.y;
+                  if (v == null) return `${ctx.dataset.label}: brak`;
+                  const unit = meta.unit ? (meta.unit === '%' ? '%' : ' ' + meta.unit) : '';
+                  const decimals = (meta.unit === 'mm') ? 2 : ((meta.unit === '%' || meta.unit === 'hPa') ? 0 : 1);
+                  return `${ctx.dataset.label}: ${Number(v).toFixed(decimals)}${unit}`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: { ticks: { maxTicksLimit: 10, maxRotation: 0 }, grid: { display: false } },
+            y: { title: { display: !!meta.label, text: meta.label || '' }, beginAtZero: false }
+          }
+        }
+      };
+      if (this.chart) {
+        this.chart.data = config.data;
+        this.chart.options = config.options;
+        this.chart.update();
+      } else {
+        this.chart = new Chart(ctx, config);
+      }
+    }
+  }
+}).mount('#app');
+</script>
+</body>
+</html>
