@@ -1,0 +1,10 @@
+[Unit]
+Description=Fetch weather snapshots for weatherapp
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=www-data
+WorkingDirectory=/home/ubuntu/weatherapp
+EnvironmentFile=/home/ubuntu/weatherapp/.env
+ExecStart=/home/ubuntu/weatherapp/venv/bin/python /home/ubuntu/weatherapp/manage.py fetch_weather --past-hours 6 --forecast-hours 0

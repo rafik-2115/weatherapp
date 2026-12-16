@@ -1,0 +1,11 @@
+[Unit]
+Description=Run weatherapp fetch every 30 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=30min
+Persistent=true
+Unit=weatherapp-fetch.service
+
+[Install]
+WantedBy=timers.target
